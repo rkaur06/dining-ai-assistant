@@ -1,0 +1,79 @@
+@import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,800&family=Figtree:wght@400;600;700&display=swap');
+
+:root {
+  --cream: #F7F0E1; --paper: #FFFBF1; --ink: #2E2A1F; --muted: #6B6452;
+  --olive: #4F5D2A; --olive-soft: #E3E8CC; --on-olive: #FFFBF1;
+  --brick: #A8442A; --brick-soft: #F3DDD2; --on-brick: #FFF8EC;
+  --line: #D9CBAA; --check: rgba(168, 68, 42, .35);
+  --serif: 'Fraunces', Georgia, serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --cream: #1E1B14; --paper: #29251C; --ink: #F2EAD7; --muted: #B5AD97;
+    --olive: #B3C26F; --olive-soft: #363B22; --on-olive: #1E2410;
+    --brick: #E58A68; --brick-soft: #40261C; --on-brick: #2A150C;
+    --line: #4A4333; --check: rgba(229, 138, 104, .22);
+  }
+}
+
+/* Trattoria tablecloth band across the top */
+html {
+  background-color: var(--cream);
+  background-image:
+    repeating-linear-gradient(90deg, var(--check) 0 8px, transparent 8px 16px),
+    repeating-linear-gradient(0deg, var(--check) 0 8px, transparent 8px 16px);
+  background-size: 100% 16px;
+  background-repeat: repeat-x;
+  background-position: top;
+}
+body { font-family: 'Figtree', system-ui, sans-serif; color: var(--ink); background: transparent; max-width: 560px; padding: 40px 20px 56px; line-height: 1.5; }
+body :focus-visible { outline: 3px solid var(--brick); outline-offset: 2px; }
+
+/* Hero */
+body .hero { margin: 8px 0 12px; }
+body .hero h1 { font-family: var(--serif); font-weight: 800; font-size: 40px; line-height: 1.08; text-align: left; color: var(--olive); margin: 0 0 10px; }
+body .lede { font-size: 18px; margin: 0 0 16px; max-width: 34em; }
+body .steps { display: flex; gap: 20px; list-style: none; margin: 0; padding: 0; counter-reset: s; font-weight: 600; }
+body .steps li { counter-increment: s; display: flex; align-items: center; gap: 8px; }
+body .steps li::before { content: counter(s); display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--olive); color: var(--on-olive); font-size: 14px; }
+
+/* Buttons */
+body .btn { background: var(--brick); color: var(--on-brick); border-radius: 10px; font-weight: 700; padding: 14px 26px; }
+body .btn:hover { background: var(--brick); filter: brightness(.92); }
+body #preview { border-radius: 14px; border: 1px solid var(--line); }
+body #status { color: var(--muted); }
+
+/* Dishes, laid out like a printed menu */
+body .category { font-family: var(--serif); font-weight: 600; font-size: 24px; color: var(--olive); border-bottom: 2px solid var(--olive); padding-bottom: 4px; margin-top: 28px; }
+body .item { display: grid; grid-template-columns: auto 1fr auto; border: 1px solid var(--line); background: var(--paper); border-radius: 12px; padding: 14px 16px; }
+body .item > * { grid-column: 1 / -1; }
+body .item .name { grid-column: 1; grid-row: 1; font-family: var(--serif); font-weight: 600; font-size: 19px; }
+body .item::before { content: ""; grid-column: 2; grid-row: 1; align-self: end; margin: 0 8px 7px; border-bottom: 2px dotted var(--muted); opacity: .5; }
+body .item:not(:has(.price))::before { display: none; }
+body .item .price { grid-column: 3; grid-row: 1; float: none; align-self: end; font-family: var(--serif); font-weight: 600; color: var(--brick); }
+body .item .orig { color: var(--muted); font-style: italic; }
+body .small { color: var(--muted); }
+body .qbtn { border-color: var(--olive); background: transparent; color: var(--olive); }
+body .qbtn:hover { background: var(--olive-soft); }
+
+/* Allergies and chat */
+body .helper { background: var(--olive-soft); border: 1px solid var(--line); border-radius: 12px; }
+body .helper h2 { font-family: var(--serif); font-weight: 600; color: var(--olive); }
+body .note { color: var(--muted); }
+body .chip { border-color: var(--olive); color: var(--olive); background: var(--paper); font-weight: 600; }
+body .chip.on { background: var(--olive); color: var(--on-olive); }
+body .allergy-warning { color: var(--brick); }
+body .msg.user { background: var(--brick-soft); }
+body .msg.bot { background: var(--paper); border: 1px solid var(--line); }
+body .chat-row input, body .receipt-options input, body .receipt-options select { background: var(--paper); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; }
+
+/* Order and receipt */
+body #cart { background: var(--paper); border: 1px solid var(--line); border-top: 6px solid var(--olive); border-radius: 12px; }
+body #cart h2 { font-family: var(--serif); color: var(--olive); }
+body .total { font-family: var(--serif); border-top: 1px dashed var(--muted); }
+body .receipt-options { border-top: 1px dashed var(--line); }
+body .receipt-options label { color: var(--muted); }
+body .tip { border-color: var(--olive); color: var(--olive); background: transparent; border-radius: 999px; }
+body .tip.active { background: var(--olive); color: var(--on-olive); }
+body .receipt { background: var(--cream); border: 1px dashed var(--muted); }
+body .receipt h3 { font-family: var(--serif); }

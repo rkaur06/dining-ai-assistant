@@ -25,11 +25,13 @@ public class GeminiService {
     }
 
     public String analyzeMenu(byte[] imageBytes, String mimeType, String language) {
-        String prompt = "You are a restaurant menu assistant. Read this photo of a restaurant menu. "
+    	String prompt = "You are a restaurant menu assistant. Read this photo of a restaurant menu. "
                 + "Return ONLY valid JSON in exactly this shape: "
                 + "{\"restaurant\": string or null, \"originalLanguage\": string, \"currency\": ISO code like EUR or null, "
+                + "\"receiptLabels\": {\"receipt\": string, \"subtotal\": string, \"tip\": string, \"total\": string, \"transactionId\": string, \"thankYou\": string}, "
                 + "\"items\": [{\"originalName\": string, \"translatedName\": string, \"translatedDescription\": string, "
                 + "\"category\": string, \"price\": number or null, \"likelyIngredients\": [string], \"possibleAllergens\": [string]}]}. "
+                + "receiptLabels must contain the words Receipt, Subtotal, Tip, Total, Transaction ID and Thank you translated into the ORIGINAL language of the menu (not into " + language + "). "
                 + "Translate names and descriptions into " + language + ". "
                 + "Also translate the category names (like starters or desserts) into " + language + ". "
                 + "If a price is missing use null. Do not invent dishes that are not on the menu.";
@@ -58,31 +60,45 @@ public class GeminiService {
         }
         return text.toString();
     }
+    Map<?, ?> callGemini(Map<String, Object> body) {
+        List<String> models = List.of(model, "gemini-flash-latest", "gemini-flash-lite-latest");
+        RestClientResponseException lastError = null;
 
-    private Map<?, ?> callGemini(Map<String, Object> body) {
-        int maxAttempts = 4;
-        for (int attempt = 1; ; attempt++) {
-            try {
-                return restClient.post()
-                        .uri("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent")
-                        .header("x-goog-api-key", apiKey)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .body(body)
-                        .retrieve()
-                        .body(Map.class);
-            } catch (RestClientResponseException e) {
-                int status = e.getStatusCode().value();
-                boolean retryable = status == 503 || status == 429;
-                if (!retryable || attempt >= maxAttempts) {
-                    throw e;
-                }
+        for (String candidate : models) {
+            for (int attempt = 1; attempt <= 2; attempt++) {
                 try {
-                    Thread.sleep(2000L * attempt);
-                } catch (InterruptedException ie) {
-                    Thread.currentThread().interrupt();
-                    throw e;
+                    return restClient.post()
+                            .uri("https://generativelanguage.googleapis.com/v1beta/models/" + candidate + ":generateContent")
+                            .header("x-goog-api-key", apiKey)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .body(body)
+                            .retrieve()
+                            .body(Map.class);
+                } catch (RestClientResponseException e) {
+                    lastError = e;
+                    int status = e.getStatusCode().value();
+                    if (status == 404) {
+                        break;
+                    }
+                    if (status != 503 && status != 429) {
+                        throw e;
+                    }
+                    if (attempt < 2) {
+                        pause(2000);
+                    }
                 }
             }
         }
+        throw lastError;
+    }
+
+    private void pause(long millis) {
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException ie) {
+            Thread.currentThread().interrupt();
+        }
     }
 }
+
+   

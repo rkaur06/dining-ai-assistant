@@ -13,19 +13,40 @@
         .btn:hover { background: #005a94; }
         #preview { max-width: 100%; border-radius: 8px; display: none; margin: 0 auto 16px; }
         #status { text-align: center; color: #555; margin: 12px 0; }
-        .item { border: 1px solid #ddd; border-radius: 8px; padding: 12px; margin: 10px 0; }
+        .item { border: 1px solid #ddd; border-radius: 8px; padding: 12px; margin: 10px 0; overflow: hidden; }
         .item .name { font-weight: bold; font-size: 17px; }
         .item .orig { color: #777; font-size: 14px; }
         .item .price { float: right; font-weight: bold; }
         .item .desc { margin: 6px 0; }
-        .item .small { color: #555; font-size: 13px; }
+        .small { color: #555; font-size: 13px; }
         .category { margin-top: 20px; font-size: 20px; border-bottom: 2px solid #0070ba; }
+        .qty { margin-top: 8px; display: flex; align-items: center; gap: 12px; }
+        .qbtn { width: 40px; height: 40px; border-radius: 50%; border: 1px solid #0070ba; background: white; color: #0070ba; font-size: 22px; cursor: pointer; }
+        .qbtn:hover { background: #e8f3fb; }
+        .qcount { font-size: 18px; min-width: 24px; text-align: center; }
+        #cart { margin-top: 30px; padding: 16px; border: 2px solid #0070ba; border-radius: 10px; }
+        #cart h2 { margin-top: 0; }
+        .row { display: flex; justify-content: space-between; margin: 6px 0; }
+        .total { font-weight: bold; font-size: 20px; border-top: 1px solid #ccc; padding-top: 8px; margin-top: 10px; }
+        .tips { margin: 12px 0; }
+        .tip { padding: 8px 14px; margin-right: 6px; border: 1px solid #0070ba; background: white; color: #0070ba; border-radius: 6px; cursor: pointer; font-size: 15px; }
+        .tip.active { background: #0070ba; color: white; }
+        .receipt-options { margin: 16px 0; padding-top: 12px; border-top: 1px solid #ccc; }
+        .receipt-options label { display: block; margin: 8px 0 4px; font-size: 14px; color: #333; }
+        .receipt-options input, .receipt-options select { width: 100%; box-sizing: border-box; padding: 10px; font-size: 16px; border: 1px solid #aaa; border-radius: 6px; }
+        #pay-area { margin-top: 16px; text-align: center; }
+        #pay-status { margin-top: 12px; text-align: center; color: #333; }
+        .receipt { text-align: left; border: 1px dashed #777; border-radius: 8px; padding: 14px; margin: 12px 0; background: #fafafa; }
+        .receipt h3 { margin: 0 0 10px; text-align: center; }
     </style>
+	<link rel="stylesheet" href="/theme.css">
 </head>
 <body>
-    <h1>Dining AI Assistant</h1>
-    <p class="center">Take a photo of the menu</p>
-
+	<header class="hero">
+	    <h1>Dining AI Assistant</h1>
+	    <p class="lede">Point your camera at any menu. Read it in your language, order your dishes, and pay.</p>
+	    <ol class="steps"><li>Photo</li><li>Translate</li><li>Pay</li></ol>
+	</header>
     <div class="center">
         <label for="photo" class="btn">Take or choose a photo</label>
         <input type="file" id="photo" accept="image/*" capture="environment">
@@ -35,9 +56,50 @@
     <div id="status"></div>
     <div id="results"></div>
 
+    <div id="cart" style="display:none">
+        <h2>Your order</h2>
+        <div id="cart-lines"></div>
+        <div class="row"><span>Subtotal</span><span id="subtotal"></span></div>
+        <div class="tips">
+            Tip:
+            <button class="tip" data-tip="0">0%</button>
+            <button class="tip" data-tip="10">10%</button>
+            <button class="tip" data-tip="15">15%</button>
+            <button class="tip" data-tip="20">20%</button>
+        </div>
+        <div class="row"><span>Tip</span><span id="tip-amount"></span></div>
+        <div class="row total"><span>Total</span><span id="total"></span></div>
+
+        <div class="receipt-options">
+            <label for="email">Send my receipt by email (optional)</label>
+            <input type="email" id="email" placeholder="you@example.com">
+            <label for="rlang">Receipt language</label>
+            <select id="rlang">
+                <option value="one">Option 1: one language (English)</option>
+                <option value="two" id="two-langs">Option 2: two languages</option>
+            </select>
+        </div>
+
+        <div id="pay-area">
+            <paypal-button id="paypal-btn" type="pay" hidden></paypal-button>
+        </div>
+        <div id="pay-status"></div>
+    </div>
+
     <script>
         var MAX_SIDE = 1600;
+        var SUPPORTED = ['AUD','BRL','CAD','CNY','CZK','DKK','EUR','HKD','ILS','MYR','MXN','NZD','NOK','PHP','PLN','GBP','SGD','SEK','CHF','THB','USD'];
+        var EN_LABELS = { receipt: 'Receipt', subtotal: 'Subtotal', tip: 'Tip', total: 'Total', transactionId: 'Transaction ID', thankYou: 'Thank you' };
 
+        var menuItems = [];
+        var quantities = [];
+        var currency = 'EUR';
+        var originalLanguage = '';
+        var receiptLabels = null;
+        var tipPercent = 15;
+        var sdk = null;
+
+        // ---------- Reading the menu ----------
         document.getElementById('photo').addEventListener('change', function (e) {
             var file = e.target.files[0];
             if (!file) { return; }
@@ -48,8 +110,8 @@
             preview.style.display = 'block';
 
             var status = document.getElementById('status');
-            var results = document.getElementById('results');
-            results.innerHTML = '';
+            document.getElementById('results').innerHTML = '';
+            document.getElementById('cart').style.display = 'none';
             status.textContent = 'Reading the menu... this can take 10-30 seconds.';
 
             var img = new Image();
@@ -94,16 +156,28 @@
 
         function showMenu(data) {
             var results = document.getElementById('results');
-            var currency = data.currency || '';
+            results.innerHTML = '';
+            menuItems = data.items || [];
+            quantities = menuItems.map(function () { return 0; });
+            currency = (data.currency || 'EUR').toUpperCase();
+            originalLanguage = data.originalLanguage || '';
+            receiptLabels = data.receiptLabels || null;
+
+            var twoOption = document.getElementById('two-langs');
+            twoOption.textContent = 'Option 2: two languages (English + ' + (originalLanguage || 'menu language') + ')';
+            twoOption.disabled = !receiptLabels;
+            document.getElementById('rlang').value = 'one';
+
             var lastCategory = null;
 
-            (data.items || []).forEach(function (item) {
+            menuItems.forEach(function (item, index) {
                 if (item.category && item.category !== lastCategory) {
                     results.appendChild(el('h2', 'category', item.category));
                     lastCategory = item.category;
                 }
                 var card = el('div', 'item');
-                if (item.price !== null && item.price !== undefined) {
+                var hasPrice = item.price !== null && item.price !== undefined;
+                if (hasPrice) {
                     card.appendChild(el('span', 'price', item.price + ' ' + currency));
                 }
                 card.appendChild(el('div', 'name', item.translatedName));
@@ -112,9 +186,269 @@
                 if (item.possibleAllergens && item.possibleAllergens.length) {
                     card.appendChild(el('div', 'small', 'Possible allergens: ' + item.possibleAllergens.join(', ')));
                 }
+                if (hasPrice) {
+                    card.appendChild(makeQty(index));
+                } else {
+                    card.appendChild(el('div', 'small', 'Price not listed: this dish cannot be ordered here.'));
+                }
                 results.appendChild(card);
             });
+
+            document.getElementById('cart').style.display = menuItems.length ? 'block' : 'none';
+            document.getElementById('pay-status').textContent = '';
+            updateCart();
+            preparePayPalButton();
+        }
+
+        // ---------- Choosing dishes ----------
+        function makeQty(index) {
+            var box = el('div', 'qty');
+            var minus = el('button', 'qbtn', '-');
+            var count = el('span', 'qcount', '0');
+            count.id = 'qty-' + index;
+            var plus = el('button', 'qbtn', '+');
+            minus.onclick = function () { changeQty(index, -1); };
+            plus.onclick = function () { changeQty(index, 1); };
+            box.appendChild(minus);
+            box.appendChild(count);
+            box.appendChild(plus);
+            return box;
+        }
+
+        function changeQty(index, delta) {
+            quantities[index] = Math.max(0, quantities[index] + delta);
+            document.getElementById('qty-' + index).textContent = quantities[index];
+            updateCart();
+        }
+
+        document.querySelectorAll('.tip').forEach(function (b) {
+            b.onclick = function () {
+                tipPercent = parseInt(b.getAttribute('data-tip'), 10);
+                updateCart();
+            };
+        });
+
+        function cents(n) { return Math.round(n * 100); }
+        function money(c) { return (c / 100).toFixed(2) + ' ' + currency; }
+
+        function totals() {
+            var subtotal = 0;
+            menuItems.forEach(function (item, i) {
+                if (quantities[i] > 0) { subtotal += cents(item.price) * quantities[i]; }
+            });
+            var tip = Math.round(subtotal * tipPercent / 100);
+            return { subtotal: subtotal, tip: tip, total: subtotal + tip };
+        }
+
+        function updateCart() {
+            var lines = document.getElementById('cart-lines');
+            lines.innerHTML = '';
+            menuItems.forEach(function (item, i) {
+                if (quantities[i] > 0) {
+                    var row = el('div', 'row');
+                    row.appendChild(el('span', null, quantities[i] + ' x ' + item.translatedName));
+                    row.appendChild(el('span', null, money(cents(item.price) * quantities[i])));
+                    lines.appendChild(row);
+                }
+            });
+            if (!lines.childNodes.length) {
+                lines.appendChild(el('div', 'small', 'Add dishes from the menu above with the + button.'));
+            }
+
+            var t = totals();
+            document.getElementById('subtotal').textContent = money(t.subtotal);
+            document.getElementById('tip-amount').textContent = money(t.tip);
+            document.getElementById('total').textContent = money(t.total);
+            document.getElementById('pay-area').style.display = t.total > 0 ? 'block' : 'none';
+
+            document.querySelectorAll('.tip').forEach(function (b) {
+                var active = parseInt(b.getAttribute('data-tip'), 10) === tipPercent;
+                b.className = active ? 'tip active' : 'tip';
+            });
+        }
+
+        // ---------- PayPal ----------
+        async function onPayPalLoaded() {
+            try {
+                var config = await (await fetch('/api/paypal-config')).json();
+                sdk = await window.paypal.createInstance({
+                    clientId: config.clientId,
+                    components: ['paypal-payments'],
+                    pageType: 'checkout'
+                });
+                if (menuItems.length) { preparePayPalButton(); }
+            } catch (e) {
+                console.error('PayPal SDK error', e);
+            }
+        }
+
+        function createOrder() {
+            var items = [];
+            menuItems.forEach(function (item, i) {
+                if (quantities[i] > 0) {
+                    items.push({ name: item.translatedName, price: item.price, quantity: quantities[i] });
+                }
+            });
+            return fetch('/api/orders', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ items: items, tipPercent: tipPercent, currency: currency })
+            })
+                .then(function (r) { return r.json(); })
+                .then(function (data) {
+                    if (data.error) { throw new Error(data.error); }
+                    return { orderId: data.orderId };
+                });
+        }
+
+        // ---------- Receipt ----------
+        function snapshot(capture) {
+            var t = totals();
+            var lines = [];
+            menuItems.forEach(function (item, i) {
+                if (quantities[i] > 0) {
+                    lines.push({
+                        nameEnglish: item.translatedName,
+                        nameOriginal: item.originalName,
+                        quantity: quantities[i],
+                        amount: money(cents(item.price) * quantities[i])
+                    });
+                }
+            });
+            var total = capture ? capture.amount.value + ' ' + capture.amount.currency_code : money(t.total);
+            return { lines: lines, subtotal: money(t.subtotal), tip: money(t.tip), tipPercent: tipPercent, total: total };
+        }
+
+        function receiptRow(label, value, extraClass) {
+            var row = el('div', extraClass ? 'row ' + extraClass : 'row');
+            row.appendChild(el('span', null, label));
+            row.appendChild(el('span', null, value));
+            return row;
+        }
+
+        function receiptBlock(labels, useOriginal, snap, transactionId) {
+            var box = el('div', 'receipt');
+            box.appendChild(el('h3', null, labels.receipt));
+            snap.lines.forEach(function (line) {
+                box.appendChild(receiptRow(
+                    line.quantity + ' x ' + (useOriginal ? line.nameOriginal : line.nameEnglish),
+                    line.amount));
+            });
+            box.appendChild(receiptRow(labels.subtotal, snap.subtotal));
+            box.appendChild(receiptRow(labels.tip + ' (' + snap.tipPercent + '%)', snap.tip));
+            box.appendChild(receiptRow(labels.total, snap.total, 'total'));
+            box.appendChild(el('div', 'small', labels.transactionId + ': ' + transactionId));
+            box.appendChild(el('div', 'small', labels.thankYou + '!'));
+            return box;
+        }
+
+        async function showReceipt(result) {
+            var payStatus = document.getElementById('pay-status');
+            var capture = null;
+            try { capture = result.purchase_units[0].payments.captures[0]; } catch (e) { }
+            var transactionId = capture ? capture.id : (result.id || '');
+            var snap = snapshot(capture);
+            var bilingual = document.getElementById('rlang').value === 'two' && receiptLabels !== null;
+
+            payStatus.innerHTML = '';
+            payStatus.appendChild(el('div', null, 'Payment ' + String(result.status || '').toLowerCase() + '. Thank you!'));
+            payStatus.appendChild(receiptBlock(EN_LABELS, false, snap, transactionId));
+            if (bilingual) {
+                payStatus.appendChild(receiptBlock(receiptLabels, true, snap, transactionId));
+            }
+
+            var emailInput = document.getElementById('email');
+            var email = emailInput.value.trim();
+            if (!email) { return; }
+
+            var note = el('div', 'small', 'Sending the receipt to ' + email + '...');
+            payStatus.appendChild(note);
+            if (!emailInput.checkValidity()) {
+                note.textContent = 'The email address does not look valid, so the receipt was not sent.';
+                return;
+            }
+            try {
+                var response = await fetch('/api/receipt', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        email: email,
+                        transactionId: transactionId,
+                        subtotal: snap.subtotal,
+                        tip: snap.tip,
+                        tipPercent: snap.tipPercent,
+                        total: snap.total,
+                        bilingual: bilingual,
+                        labels: bilingual ? receiptLabels : null,
+                        lines: snap.lines
+                    })
+                });
+                var data = await response.json();
+                note.textContent = data.error
+                    ? 'The receipt could not be emailed: ' + data.error
+                    : 'Receipt sent to ' + email + '. Check your inbox (and spam).';
+            } catch (e) {
+                note.textContent = 'The receipt could not be emailed: ' + e;
+            }
+        }
+
+        async function preparePayPalButton() {
+            var btn = document.getElementById('paypal-btn');
+            var payStatus = document.getElementById('pay-status');
+            btn.hidden = true;
+
+            if (SUPPORTED.indexOf(currency) === -1) {
+                payStatus.textContent = 'PayPal checkout is not available for ' + currency + ' yet.';
+                return;
+            }
+            if (!sdk) {
+                payStatus.textContent = 'PayPal is still loading...';
+                return;
+            }
+
+            try {
+                var methods = await sdk.findEligibleMethods({ currencyCode: currency });
+                if (!methods.isEligible('paypal')) {
+                    payStatus.textContent = 'PayPal is not available for this currency.';
+                    return;
+                }
+
+                var session = sdk.createPayPalOneTimePaymentSession({
+                    onApprove: async function (data) {
+                        payStatus.textContent = 'Confirming your payment...';
+                        var response = await fetch('/api/orders/' + data.orderId + '/capture', { method: 'POST' });
+                        var result = await response.json();
+                        if (result.error) {
+                            payStatus.textContent = 'Payment error: ' + result.error;
+                            return;
+                        }
+                        await showReceipt(result);
+                    },
+                    onCancel: function () { payStatus.textContent = 'Payment cancelled.'; },
+                    onError: function (err) { payStatus.textContent = 'Payment error: ' + err; }
+                });
+
+                btn.hidden = false;
+                btn.onclick = async function () {
+                    if (totals().total <= 0) {
+                        payStatus.textContent = 'Please add at least one dish.';
+                        return;
+                    }
+                    payStatus.textContent = '';
+                    try {
+                        await session.start({ presentationMode: 'auto' }, createOrder());
+                    } catch (e) {
+                        payStatus.textContent = 'Could not start the payment: ' + e.message;
+                    }
+                };
+            } catch (e) {
+                payStatus.textContent = 'PayPal error: ' + e;
+            }
         }
     </script>
-</body>
+	<script src="/extra.js"></script>
+	<script src="/prefs.js"></script>
+    <script async src="https://www.sandbox.paypal.com/web-sdk/v6/core" onload="onPayPalLoaded()"></script>
+
+	</body>
 </html>
